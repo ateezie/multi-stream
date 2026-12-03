@@ -10,6 +10,7 @@ OBS streams once to this PC. ffmpeg copies that stream, without re-encoding, to 
 Copy `relay_config.example.json` to `relay_config.json` and paste in your stream keys. Set `enabled` to true or false for each destination. `relay_config.json` is gitignored, so never commit or share it.
 - Twitch: Dashboard > Settings > Stream > Primary Stream Key
 - Facebook: Live Producer > Streaming software > Stream key (needs RTMPS, already set)
+- YouTube: Studio > Go live > Stream > Stream key (server is already set)
 - Kick: Dashboard > Settings > Stream URL and Key (copy both the server and the key)
 - Instagram: Live Producer on instagram.com (the server and key change every broadcast)
 - TikTok: LIVE Center > Stream key (only on eligible accounts; the server and key change every session)
@@ -28,9 +29,9 @@ Total upload is about your bitrate multiplied by the number of enabled destinati
 At 6000 kbps, 2 destinations need about 12 Mbps and 5 destinations need about 30 Mbps, plus about 25% headroom.
 If a destination fails it shows FAILED and the others keep running.
 
-## 6. Merged chat (Twitch, Kick, Facebook)
+## 6. Merged chat (Twitch, Kick, YouTube, Facebook)
 Fill in the `chat` section of `relay_config.json` with your channel names, then double-click `start_chat.bat`.
-Twitch and Kick are read-only and need no login. Leave any setting blank to skip that platform.
+Twitch, Kick and YouTube (your @handle) are read-only and need no login or API key. Leave any setting blank to skip that platform.
 Facebook needs your Page ID and a Page access token with pages_read_engagement and pages_read_user_content
 (Graph API Explorer > your app > Get Page Access Token). Explorer tokens expire within hours; extend it in the
 Access Token Debugger for a long-lived one. The token is a password: it stays in relay_config.json and is never printed.

@@ -18,7 +18,7 @@ from pathlib import Path
 
 CONFIG = Path(__file__).with_name("relay_config.json")
 KICK_FALLBACK = ("34bf7a0ff419a2a775b9", "us2")  # Kick rotates this; kick_pusher() fetches the live one
-COLORS = {"Twitch": "\033[95m", "Kick": "\033[92m", "Facebook": "\033[94m", "!": "\033[91m"}
+COLORS = {"Twitch": "\033[95m", "Kick": "\033[92m", "Facebook": "\033[94m", "YouTube": "\033[93m", "!": "\033[91m"}
 GRAPH = "https://graph.facebook.com"
 FB_STREAM = "https://streaming-graph.facebook.com"
 SECRETS = []  # masked out of everything printed
@@ -208,9 +208,59 @@ def facebook(page_id, token):
     raise ConnectionError("live video ended or stream closed")
 
 
+# ---- YouTube: the web player's live chat endpoint (no API key, no quota) ----
+YT_HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
+              "Chrome/130 Safari/537.36", "Accept-Language": "en-US,en;q=0.9", "Cookie": "CONSENT=YES+1"}
+
+
+def yt_fetch(url, body=None):
+    headers = dict(YT_HEADERS, **({"Content-Type": "application/json"} if body else {}))
+    data = json.dumps(body).encode() if body else None
+    return urllib.request.urlopen(urllib.request.Request(url, data=data, headers=headers), timeout=15).read().decode(
+        "utf-8", "replace")
+
+
+def yt_messages(actions):
+    """Pull (author, text) out of get_live_chat actions; skips joins, stickers and system rows."""
+    for a in actions:
+        item = a.get("addChatItemAction", {}).get("item", {})
+        m = item.get("liveChatTextMessageRenderer") or item.get("liveChatPaidMessageRenderer")
+        if m:
+            text = "".join(r.get("text") or (r.get("emoji", {}).get("shortcuts") or [""])[0]
+                           for r in m.get("message", {}).get("runs", []))
+            if "purchaseAmountText" in m:
+                text = f"[{m['purchaseAmountText']['simpleText']}] {text}"
+            yield m.get("authorName", {}).get("simpleText", "Viewer"), text
+
+
+def youtube(channel):
+    handle = channel if channel.startswith(("@", "channel/")) else "@" + channel
+    page = yt_fetch(f"https://www.youtube.com/{handle}/live")
+    vid = re.search(r'<link rel="canonical" href="https://www\.youtube\.com/watch\?v=([\w-]{11})"', page)
+    if not vid or '"isLiveNow":true' not in page:
+        out.put(("!", "YouTube", "channel is not live, checking again in 30s"))
+        time.sleep(25)  # forever() adds 5s
+        return
+    chat = yt_fetch(f"https://www.youtube.com/live_chat?is_popout=1&v={vid.group(1)}")
+    version = re.search(r'"INNERTUBE_CLIENT_VERSION":"([^"]+)"', chat).group(1)
+    cont = re.search(r'"continuation":"([^"]+)"', chat).group(1)
+    out.put(("!", "YouTube", f"joined live video {vid.group(1)}"))
+    while True:
+        resp = json.loads(yt_fetch("https://www.youtube.com/youtubei/v1/live_chat/get_live_chat?prettyPrint=false", {
+            "context": {"client": {"clientName": "WEB", "clientVersion": version}}, "continuation": cont}))
+        lc = resp.get("continuationContents", {}).get("liveChatContinuation")
+        if not lc or not lc.get("continuations"):
+            raise ConnectionError("live chat ended")
+        for author, text in yt_messages(lc.get("actions", [])):
+            out.put(("YouTube", author, text))
+        nxt = next(iter(lc["continuations"][0].values()))
+        cont = nxt["continuation"]
+        time.sleep(min(max(nxt.get("timeoutMs", 3000), 1000), 10000) / 1000)
+
+
 def main():
     cfg = json.loads(CONFIG.read_text(encoding="utf-8")).get("chat", {}) if CONFIG.exists() else {}
-    if not any(cfg.get(k) for k in ("twitch_channel", "kick_channel", "facebook_page_id")):
+    if not any(cfg.get(k) for k in ("twitch_channel", "kick_channel", "facebook_page_id", "youtube_channel")):
         sys.exit('Add a "chat" section to relay_config.json (see relay_config.example.json).')
     fb_id, fb_token = cfg.get("facebook_page_id"), cfg.get("facebook_page_token", "")
     if fb_id and (not fb_token or "YOUR_" in fb_token):
@@ -224,6 +274,8 @@ def main():
     if fb_id:
         SECRETS.append(fb_token)
         threading.Thread(target=forever, args=("Facebook", facebook, fb_id, fb_token), daemon=True).start()
+    if cfg.get("youtube_channel"):
+        threading.Thread(target=forever, args=("YouTube", youtube, cfg["youtube_channel"]), daemon=True).start()
     print("Merged chat. Ctrl+C to quit.\n")
     try:
         while True:
@@ -242,5 +294,8 @@ def main():
 if __name__ == "__main__":
     assert parse_irc("@display-name=Bob;color= :bob!bob@bob.tmi.twitch.tv PRIVMSG #x :hi : there") == ("Bob", "hi : there")
     assert parse_irc(":tmi.twitch.tv 001 justinfan1 :Welcome") is None
+    assert list(yt_messages([{"addChatItemAction": {"item": {"liveChatTextMessageRenderer": {
+        "authorName": {"simpleText": "Ann"}, "message": {"runs": [{"text": "hi "}, {"emoji": {"shortcuts": [":wave:"]}}]}}}}},
+        {"addLiveChatTickerItemAction": {}}])) == [("Ann", "hi :wave:")]
     assert list(parse_sse([": ping\n", 'data: {"message": "hi"}\n', "\n", ": ping\n"])) == [{"message": "hi"}]
     main()

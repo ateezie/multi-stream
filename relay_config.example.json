@@ -2,10 +2,11 @@
   "destinations": [
     {"name": "Twitch", "server": "rtmp://live.twitch.tv/app", "stream_key": "YOUR_TWITCH_KEY", "enabled": true},
     {"name": "Facebook", "server": "rtmps://live-api-s.facebook.com:443/rtmp", "stream_key": "YOUR_FACEBOOK_KEY", "enabled": true},
+    {"name": "YouTube", "server": "rtmps://a.rtmps.youtube.com:443/live2", "stream_key": "YOUR_YOUTUBE_KEY", "enabled": false},
     {"name": "Kick", "server": "rtmps://PASTE_FROM_KICK_DASHBOARD:443/app", "stream_key": "YOUR_KICK_KEY", "enabled": false},
     {"name": "Instagram", "server": "rtmps://PASTE_FROM_INSTAGRAM_LIVE_PRODUCER:443/rtmp", "stream_key": "YOUR_INSTAGRAM_KEY", "enabled": false},
     {"name": "TikTok", "server": "rtmp://PASTE_FROM_TIKTOK_LIVE_CENTER/stage", "stream_key": "YOUR_TIKTOK_KEY", "enabled": false}
   ],
   "chat": {"twitch_channel": "your_twitch_name", "kick_channel": "your_kick_name",
-           "facebook_page_id": "", "facebook_page_token": "YOUR_FACEBOOK_PAGE_TOKEN"}
+           "facebook_page_id": "", "youtube_channel": "@your_youtube_handle", "facebook_page_token": "YOUR_FACEBOOK_PAGE_TOKEN"}
 }
