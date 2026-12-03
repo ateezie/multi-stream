@@ -6,5 +6,6 @@
     {"name": "Instagram", "server": "rtmps://PASTE_FROM_INSTAGRAM_LIVE_PRODUCER:443/rtmp", "stream_key": "YOUR_INSTAGRAM_KEY", "enabled": false},
     {"name": "TikTok", "server": "rtmp://PASTE_FROM_TIKTOK_LIVE_CENTER/stage", "stream_key": "YOUR_TIKTOK_KEY", "enabled": false}
   ],
-  "chat": {"twitch_channel": "your_twitch_name", "kick_channel": "your_kick_name"}
+  "chat": {"twitch_channel": "your_twitch_name", "kick_channel": "your_kick_name",
+           "facebook_page_id": "", "facebook_page_token": "YOUR_FACEBOOK_PAGE_TOKEN"}
 }

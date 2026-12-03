@@ -10,13 +10,18 @@ import struct
 import sys
 import threading
 import time
+import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 from pathlib import Path
 
 CONFIG = Path(__file__).with_name("relay_config.json")
 KICK_FALLBACK = ("34bf7a0ff419a2a775b9", "us2")  # Kick rotates this; kick_pusher() fetches the live one
-COLORS = {"Twitch": "\033[95m", "Kick": "\033[92m", "!": "\033[91m"}
+COLORS = {"Twitch": "\033[95m", "Kick": "\033[92m", "Facebook": "\033[94m", "!": "\033[91m"}
+GRAPH = "https://graph.facebook.com"
+FB_STREAM = "https://streaming-graph.facebook.com"
+SECRETS = []  # masked out of everything printed
 out = queue.Queue()
 
 
@@ -162,20 +167,69 @@ def kick(channel, chatroom_id=None):
             out.put(("Kick", d["sender"]["username"], re.sub(r"\[emote:\d+:([^\]]+)\]", r":\1:", d["content"])))
 
 
+# ---- Facebook: Graph API live video + server-sent events ----
+def parse_sse(lines):
+    """Yield the JSON object from each 'data:' event; ':' lines are keep-alive pings."""
+    data = []
+    for raw in lines:
+        line = raw.decode("utf-8", "replace").rstrip("\r\n") if isinstance(raw, bytes) else raw.rstrip("\r\n")
+        if line.startswith("data:"):
+            data.append(line[5:].strip())
+        elif not line and data:
+            yield json.loads("".join(data))
+            data = []
+
+
+def fb_get(url):
+    try:
+        return urllib.request.urlopen(url, timeout=120)
+    except urllib.error.HTTPError as e:  # surface Graph's reason (expired token, missing permission)
+        try:
+            msg = json.loads(e.read())["error"]["message"]
+        except Exception:
+            msg = str(e)
+        raise ConnectionError(f"Graph API {e.code}: {msg}") from None
+
+
+def facebook(page_id, token):
+    q = urllib.parse.urlencode
+    lives = json.loads(fb_get(f"{GRAPH}/{page_id}/live_videos?" + q(
+        {"broadcast_status": '["LIVE"]', "fields": "id,title", "access_token": token})).read())["data"]
+    if not lives:
+        out.put(("!", "Facebook", "page is not live, checking again in 30s"))
+        time.sleep(25)  # forever() adds 5s
+        return
+    video = lives[0]["id"]
+    out.put(("!", "Facebook", f"joined live video {video}"))
+    resp = fb_get(f"{FB_STREAM}/{video}/live_comments?" + q(
+        {"access_token": token, "comment_rate": "one_hundred_per_second", "fields": "from{name},message"}))
+    for c in parse_sse(resp):
+        out.put(("Facebook", (c.get("from") or {}).get("name", "Viewer"), c.get("message", "")))
+    raise ConnectionError("live video ended or stream closed")
+
+
 def main():
     cfg = json.loads(CONFIG.read_text(encoding="utf-8")).get("chat", {}) if CONFIG.exists() else {}
-    if not (cfg.get("twitch_channel") or cfg.get("kick_channel")):
-        sys.exit('Add a "chat" section to relay_config.json, e.g. "chat": {"twitch_channel": "you", "kick_channel": "you"}')
+    if not any(cfg.get(k) for k in ("twitch_channel", "kick_channel", "facebook_page_id")):
+        sys.exit('Add a "chat" section to relay_config.json (see relay_config.example.json).')
+    fb_id, fb_token = cfg.get("facebook_page_id"), cfg.get("facebook_page_token", "")
+    if fb_id and (not fb_token or "YOUR_" in fb_token):
+        sys.exit("facebook_page_id is set but facebook_page_token is missing.")
     os.system("")  # turns on ANSI colors in the Windows console
     if cfg.get("twitch_channel"):
         threading.Thread(target=forever, args=("Twitch", twitch, cfg["twitch_channel"]), daemon=True).start()
     if cfg.get("kick_channel"):
         threading.Thread(target=forever, args=("Kick", kick, cfg["kick_channel"], cfg.get("kick_chatroom_id")),
                          daemon=True).start()
+    if fb_id:
+        SECRETS.append(fb_token)
+        threading.Thread(target=forever, args=("Facebook", facebook, fb_id, fb_token), daemon=True).start()
     print("Merged chat. Ctrl+C to quit.\n")
     try:
         while True:
             src, user, text = out.get()
+            for secret in SECRETS:
+                text = text.replace(secret, "****")
             stamp = time.strftime("%H:%M")
             if src == "!":
                 print(f"{COLORS['!']}{stamp} * {user}: {text}\033[0m", flush=True)
@@ -188,4 +242,5 @@ def main():
 if __name__ == "__main__":
     assert parse_irc("@display-name=Bob;color= :bob!bob@bob.tmi.twitch.tv PRIVMSG #x :hi : there") == ("Bob", "hi : there")
     assert parse_irc(":tmi.twitch.tv 001 justinfan1 :Welcome") is None
+    assert list(parse_sse([": ping\n", 'data: {"message": "hi"}\n', "\n", ": ping\n"])) == [{"message": "hi"}]
     main()

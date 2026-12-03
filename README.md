@@ -28,6 +28,10 @@ Total upload is about your bitrate multiplied by the number of enabled destinati
 At 6000 kbps, 2 destinations need about 12 Mbps and 5 destinations need about 30 Mbps, plus about 25% headroom.
 If a destination fails it shows FAILED and the others keep running.
 
-## 6. Merged chat (Twitch + Kick)
+## 6. Merged chat (Twitch, Kick, Facebook)
 Fill in the `chat` section of `relay_config.json` with your channel names, then double-click `start_chat.bat`.
-It is read-only and needs no login. Leave out either channel to skip that platform.
+Twitch and Kick are read-only and need no login. Leave any setting blank to skip that platform.
+Facebook needs your Page ID and a Page access token with pages_read_engagement and pages_read_user_content
+(Graph API Explorer > your app > Get Page Access Token). Explorer tokens expire within hours; extend it in the
+Access Token Debugger for a long-lived one. The token is a password: it stays in relay_config.json and is never printed.
+Comments appear once the Page is live. Without Meta app review, commenter names may show as "Viewer".
