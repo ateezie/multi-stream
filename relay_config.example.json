@@ -1,0 +1,10 @@
+{
+  "destinations": [
+    {"name": "Twitch", "server": "rtmp://live.twitch.tv/app", "stream_key": "YOUR_TWITCH_KEY", "enabled": true},
+    {"name": "Facebook", "server": "rtmps://live-api-s.facebook.com:443/rtmp", "stream_key": "YOUR_FACEBOOK_KEY", "enabled": true},
+    {"name": "Kick", "server": "rtmps://PASTE_FROM_KICK_DASHBOARD:443/app", "stream_key": "YOUR_KICK_KEY", "enabled": false},
+    {"name": "Instagram", "server": "rtmps://PASTE_FROM_INSTAGRAM_LIVE_PRODUCER:443/rtmp", "stream_key": "YOUR_INSTAGRAM_KEY", "enabled": false},
+    {"name": "TikTok", "server": "rtmp://PASTE_FROM_TIKTOK_LIVE_CENTER/stage", "stream_key": "YOUR_TIKTOK_KEY", "enabled": false}
+  ],
+  "chat": {"twitch_channel": "your_twitch_name", "kick_channel": "your_kick_name"}
+}
